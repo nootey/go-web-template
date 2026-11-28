@@ -41,6 +41,8 @@ COMPOSE_OBS := -f ./docker-compose.observability.yaml
 COMPOSE_OBS_LOCAL := -f ./docker-compose.observability.local.yaml
 COMPOSE_ARM := -f ./docker-compose.arm.yaml
 COMPOSE_ARM_OBS := -f ./docker-compose.arm.observability.yaml
+COMPOSE_PROXY := -f ./docker-compose.proxy.yaml
+COMPOSE_PROXY_OBS := -f ./docker-compose.proxy.observability.yaml
 
 # Docker targets pull the published images by default; pass build=1 to build from source instead
 BUILD = $(if $(build),$(COMPOSE_BUILD))
@@ -50,14 +52,18 @@ FETCH = $(if $(build),--build,--pull always)
 ARM = $(if $(arm),$(COMPOSE_ARM))
 ARM_OBS = $(if $(arm),$(COMPOSE_ARM_OBS))
 
+# Pass proxy=1 to serve through an external reverse proxy on PROXY_NETWORK instead of host ports
+PROXY = $(if $(proxy),$(COMPOSE_PROXY))
+PROXY_OBS = $(if $(proxy),$(COMPOSE_PROXY_OBS))
+
 docker-up:
-	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(COMPOSE) $(ARM) $(BUILD) up -d $(FETCH)
+	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(PROXY_OBS) $(COMPOSE) $(ARM) $(PROXY) $(BUILD) up -d $(FETCH)
 
 docker-down:
-	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(COMPOSE) $(ARM) down
+	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(PROXY_OBS) $(COMPOSE) $(ARM) $(PROXY) down
 
 docker-restart:
-	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(COMPOSE) $(ARM) restart
+	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(PROXY_OBS) $(COMPOSE) $(ARM) $(PROXY) restart
 
 observability-up:
 	docker compose $(COMPOSE_OBS) $(COMPOSE_OBS_LOCAL) up -d
