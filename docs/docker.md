@@ -37,6 +37,8 @@ Each release builds them for amd64 and arm64, so the same file runs on a server 
 `docker-compose.build.yaml` builds them from source instead.
 
 The `up`, `migrate` and `seed` make commands pull the latest published images, so `make docker-up` also updates the app.
+The observability images use fixed versions, so a pull does not update them.
+To update one, change its tag in `docker-compose.yaml`.
 To build from source instead, add `build=1`, for example `make docker-up build=1`.
 
 ## Migrations
