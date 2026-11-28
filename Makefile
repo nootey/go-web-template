@@ -1,6 +1,5 @@
 # Application
-run:
-	docker compose $(COMPOSE_OBS) $(COMPOSE_OBS_LOCAL) up -d
+run: observability-up
 	go run ./cmd/api
 
 mock:
@@ -35,48 +34,34 @@ seed-full:
 	go run cmd/seed/main.go full
 
 # Docker
-COMPOSE := -f ./docker-compose.yaml
-COMPOSE_BUILD := -f ./docker-compose.build.yaml
-COMPOSE_OBS := -f ./docker-compose.observability.yaml
-COMPOSE_OBS_LOCAL := -f ./docker-compose.observability.local.yaml
-COMPOSE_ARM := -f ./docker-compose.arm.yaml
-COMPOSE_ARM_OBS := -f ./docker-compose.arm.observability.yaml
-COMPOSE_PROXY := -f ./docker-compose.proxy.yaml
-COMPOSE_PROXY_OBS := -f ./docker-compose.proxy.observability.yaml
-
-# Docker targets pull the published images by default; pass build=1 to build from source instead
-BUILD = $(if $(build),$(COMPOSE_BUILD))
+# Targets pull the published images by default; pass build=1 to build from source instead
+COMPOSE = docker compose $(if $(build),-f ./docker-compose.yaml -f ./docker-compose.build.yaml)
 FETCH = $(if $(build),--build,--pull always)
 
-# Pass arm=1 to run on an ARM board
-ARM = $(if $(arm),$(COMPOSE_ARM))
-ARM_OBS = $(if $(arm),$(COMPOSE_ARM_OBS))
-
-# Proxy mode (no host ports, joins PROXY_NETWORK) turns on when .env sets PROXY_NETWORK, or with proxy=1
-PROXY_ENV := $(shell grep -s '^PROXY_NETWORK=[^[:space:]]' .env)
-PROXY = $(if $(or $(proxy),$(PROXY_ENV)),$(COMPOSE_PROXY))
-PROXY_OBS = $(if $(or $(proxy),$(PROXY_ENV)),$(COMPOSE_PROXY_OBS))
+# make run starts only these, and Prometheus scrapes the API on your host
+OBSERVABILITY := prometheus loki alloy grafana
+SERVER_PORT_ENV := $(shell sed -n 's/^SERVER_PORT=\([0-9]*\).*/\1/p' .env 2>/dev/null)
 
 docker-up:
-	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(PROXY_OBS) $(COMPOSE) $(ARM) $(PROXY) $(BUILD) up -d $(FETCH)
+	$(COMPOSE) up -d $(FETCH)
 
 docker-down:
-	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(PROXY_OBS) $(COMPOSE) $(ARM) $(PROXY) down
+	docker compose down
 
 docker-restart:
-	docker compose $(COMPOSE_OBS) $(ARM_OBS) $(PROXY_OBS) $(COMPOSE) $(ARM) $(PROXY) restart
+	docker compose restart
 
 observability-up:
-	docker compose $(COMPOSE_OBS) $(COMPOSE_OBS_LOCAL) up -d
+	PROMETHEUS_TARGET=host.docker.internal:$(or $(SERVER_PORT_ENV),8080) docker compose up -d $(OBSERVABILITY)
 
 observability-down:
-	docker compose $(COMPOSE_OBS) $(COMPOSE_OBS_LOCAL) down
+	docker compose down $(OBSERVABILITY)
 
 docker-migrate:
-	docker compose $(COMPOSE) $(ARM) $(BUILD) run --rm $(FETCH) migrate $(or $(type),up)
+	$(COMPOSE) run --rm $(FETCH) migrate $(or $(type),up)
 
 docker-seed:
-	docker compose $(COMPOSE) $(ARM) $(BUILD) run --rm $(FETCH) --entrypoint seed migrate $(or $(type),core)
+	$(COMPOSE) run --rm $(FETCH) --entrypoint seed migrate $(or $(type),core)
 
 # SQLC
 sqlc:
