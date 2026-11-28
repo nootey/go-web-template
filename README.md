@@ -58,4 +58,4 @@ Sign up is off by default. Set `APP_ALLOW_SIGNUP=true` to turn it on.
 ## Docs
 
 - [docs/development.md](./docs/development.md) - database, adding a resource, config, tests, linting and releases
-- [docs/docker.md](./docs/docker.md) - run the app with Docker on a server or an ARM board
+- [docs/docker.md](./docs/docker.md) - run the app with Docker, also behind a reverse proxy

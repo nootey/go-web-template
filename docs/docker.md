@@ -11,9 +11,8 @@ These are the values to set for a deployment:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `WEB_CLIENT_DOMAIN` | `localhost` | Your domain. Traefik routes it, and email links use it. |
-| `APP_ENVIRONMENT` | `local` | `production` on a server with Traefik. `development` on an ARM board, which has no HTTPS. |
-| `TRAEFIK_EMAIL` | `support@example.com` | Email for Let's Encrypt. |
+| `WEB_CLIENT_DOMAIN` | `localhost` | Your domain. Email links use it. |
+| `APP_ENVIRONMENT` | `local` | `production` when users reach the app over HTTPS, for example through a reverse proxy. Production cookies need HTTPS, so log in fails over plain HTTP. Otherwise `development`. |
 | `DATABASE_USER` | `postgres` | Database user. |
 | `DATABASE_PASSWORD` | `postgres` | Database password. |
 | `DATABASE_NAME` | `go-web-template` | Database name. |
@@ -22,15 +21,20 @@ These are the values to set for a deployment:
 | `SEED_ROOT_PASSWORD` | `password` | Password of the first user. |
 | `MAILER_HOST` | empty | SMTP server for email links. Empty writes the links to the API log. |
 | `GRAFANA_PASSWORD` | `admin` | Grafana admin password. |
-| `WEB_CLIENT_PORT` | `5173` | ARM only: the host port of the app. |
-| `GRAFANA_PORT` | `3000` | ARM only: the host port of Grafana. |
+| `WEB_CLIENT_PORT` | `5173` | Host port of the app. |
+| `GRAFANA_PORT` | `3000` | Host port of Grafana. |
+| `WEB_CLIENT_BIND` | `127.0.0.1` | Host address of the app port. `127.0.0.1` keeps it on this machine. `0.0.0.0` opens it to your network. |
+| `GRAFANA_BIND` | `127.0.0.1` | Host address of the Grafana port, like `WEB_CLIENT_BIND`. |
+| `PROXY_NETWORK` | `go-web-template-proxy` | Network the client and Grafana join. See [Run behind a reverse proxy](#run-behind-a-reverse-proxy). |
+| `PROXY_EXTERNAL` | `false` | `true` when `PROXY_NETWORK` is the existing network of your reverse proxy. |
 
 > ⚠️ **Warning:** The defaults are not safe. Set your own passwords before you deploy publicly.
 
 ## Images
 
 `docker-compose.yaml` pulls the published images, `nootey/go-web-template` and `nootey/go-web-template-client`.
-Each release builds them for amd64 and arm64. `docker-compose.build.yaml` builds them from source instead.
+Each release builds them for amd64 and arm64, so the same file runs on a server and on an ARM board.
+`docker-compose.build.yaml` builds them from source instead.
 
 The `up`, `migrate` and `seed` make commands pull the latest published images, so `make docker-up` also updates the app.
 To build from source instead, add `build=1`, for example `make docker-up build=1`.
@@ -40,11 +44,10 @@ To build from source instead, add `build=1`, for example `make docker-up build=1
 The `migrate` service runs `migrate up` before the API starts.
 Each start applies new migrations, so the first start also creates the schema.
 
-## Run on a server
+## Run the stack
 
-Traefik gets a TLS certificate from Let's Encrypt, so your domain must point to the server, and ports 80 and 443 must be open.
-
-To start all services, including the observability stack, use:
+`docker-compose.yaml` holds the app and the observability stack (Prometheus, Loki, Alloy and Grafana).
+To start all services, use:
 
 ```sh
 make docker-up
@@ -56,8 +59,9 @@ For the first time setup, seed the root user after the first start:
 make docker-seed
 ```
 
-The app is then available at `https://<your-domain>`.
-Grafana is available at `https://grafana.<your-domain>`.
+The app is then available at `http://localhost:<WEB_CLIENT_PORT>`, and Grafana at `http://localhost:<GRAFANA_PORT>`.
+Both ports listen on `127.0.0.1` only. To reach them from other devices, set `WEB_CLIENT_BIND` and `GRAFANA_BIND` to `0.0.0.0`.
+The traffic is then plain HTTP, so keep `APP_ENVIRONMENT=development`.
 
 To restart or stop all services, use:
 
@@ -66,40 +70,52 @@ make docker-restart
 make docker-down
 ```
 
-## Run on an ARM board
+## Run behind a reverse proxy
 
-For a Raspberry Pi or another ARM board. The board runs no Traefik.
-The client serves the app on `WEB_CLIENT_PORT`, and Grafana runs on `GRAFANA_PORT`.
-Set `APP_ENVIRONMENT=development`: production needs HTTPS for its cookies.
+For a host that already runs a reverse proxy, such as Caddy, on a Docker network. The proxy serves HTTPS.
 
-Use the same make commands as on a server, and add `arm=1`:
+Set these values in `.env`. The network must already exist.
 
 ```sh
-make docker-up arm=1
-make docker-seed arm=1   # first time setup only
+PROXY_NETWORK=<network of your proxy>
+PROXY_EXTERNAL=true
+APP_ENVIRONMENT=production
 ```
 
-The app is then available at `http://<WEB_CLIENT_DOMAIN>:<WEB_CLIENT_PORT>`.
+The client and Grafana join that network, and the proxy reaches them by container name:
 
-To restart or stop all services, use:
+- the app: `go-web-template-client-1:80`
+- Grafana: `go-web-template-grafana-1:3000`
+
+The database, Redis and the API stay on the stack's private network. The host ports stay on `127.0.0.1`, so other devices come in only through the proxy.
+Start the stack with `make docker-up`, as above.
+
+## Deploy without the source code
+
+A host that only runs the published images needs these files from the repository, in one folder:
+
+- `docker-compose.yaml`
+- `.env`
+- `config/docker/` (Loki, Alloy, Grafana and the Prometheus rules)
+- an empty `logs/` folder
+
+Start or update the stack from that folder:
 
 ```sh
-make docker-restart arm=1
-make docker-down arm=1
+docker compose pull
+docker compose up -d
 ```
 
-## Run behind your own reverse proxy
+The `name:` line in `docker-compose.yaml` sets the project name, and the project name prefixes the volumes. A new name starts with empty volumes.
 
-For a host that already runs a reverse proxy, such as Caddy, on a Docker network. The app then publishes no host ports and runs no Traefik.
-The client and Grafana join the network set in `PROXY_NETWORK`, and the proxy reaches them by container name.
+## Local development
 
-Set `PROXY_NETWORK` in `.env` to the name of the proxy's network. The network must already exist.
-A value there turns on proxy mode for the up, down and restart commands, with or without `arm=1`:
+`make run` starts only the observability services from `docker-compose.yaml`, then runs the API on your host.
+Prometheus then scrapes the API at `host.docker.internal:<SERVER_PORT>`, not at the `api` container.
+
+To start or stop only the observability services, use:
 
 ```sh
-make docker-up arm=1
+make observability-up
+make observability-down
 ```
-
-`proxy=1` also turns it on. To turn it off, clear `PROXY_NETWORK` in `.env`.
-
-Point the proxy at `<project>-client-1:80` for the app and `<project>-grafana-1:3000` for Grafana.
