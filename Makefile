@@ -1,5 +1,7 @@
+OBSERVABILITY_ON := $(shell sed -n 's/^COMPOSE_PROFILES=.*observability.*/1/p' .env 2>/dev/null)
+
 # Application
-run: observability-up
+run: $(if $(OBSERVABILITY_ON),observability-up)
 	go run ./cmd/api
 
 mock:
@@ -38,15 +40,16 @@ seed-full:
 COMPOSE = docker compose $(if $(build),-f ./docker-compose.yaml -f ./docker-compose.build.yaml)
 FETCH = $(if $(build),--build,--pull always)
 
-# make run starts only these, and Prometheus scrapes the API on your host
+# make run starts only these when .env turns them on, and Prometheus scrapes the API on your host
 OBSERVABILITY := prometheus loki alloy grafana
 SERVER_PORT_ENV := $(shell sed -n 's/^SERVER_PORT=\([0-9]*\).*/\1/p' .env 2>/dev/null)
 
 docker-up:
 	$(COMPOSE) up -d $(FETCH)
 
+# The profile stops the observability services even after .env turns them off
 docker-down:
-	docker compose down
+	docker compose --profile observability down
 
 docker-restart:
 	docker compose restart

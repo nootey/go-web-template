@@ -20,6 +20,7 @@ These are the values to set for a deployment:
 | `SEED_ROOT_USER` | `root@local.host` | Email of the first user. |
 | `SEED_ROOT_PASSWORD` | `password` | Password of the first user. |
 | `MAILER_HOST` | empty | SMTP server for email links. Empty writes the links to the API log. |
+| `COMPOSE_PROFILES` | empty | `observability` also starts Prometheus, Loki, Alloy and Grafana. See [Observability](#observability). |
 | `GRAFANA_PASSWORD` | `admin` | Grafana admin password. |
 | `WEB_CLIENT_PORT` | `5173` | Host port of the app. |
 | `GRAFANA_PORT` | `3000` | Host port of Grafana. |
@@ -49,7 +50,7 @@ Each start applies new migrations, so the first start also creates the schema.
 ## Run the stack
 
 `docker-compose.yaml` holds the app and the observability stack (Prometheus, Loki, Alloy and Grafana).
-To start all services, use:
+The observability stack is off by default. To start the services, use:
 
 ```sh
 make docker-up
@@ -61,7 +62,7 @@ For the first time setup, seed the root user after the first start:
 make docker-seed
 ```
 
-The app is then available at `http://localhost:<WEB_CLIENT_PORT>`, and Grafana at `http://localhost:<GRAFANA_PORT>`.
+The app is then available at `http://localhost:<WEB_CLIENT_PORT>`. With observability on, Grafana is at `http://localhost:<GRAFANA_PORT>`.
 Both ports listen on `127.0.0.1` only. To reach them from other devices, set `WEB_CLIENT_BIND` and `GRAFANA_BIND` to `0.0.0.0`.
 The traffic is then plain HTTP, so keep `APP_ENVIRONMENT=development`.
 
@@ -71,6 +72,22 @@ To restart or stop all services, use:
 make docker-restart
 make docker-down
 ```
+
+## Observability
+
+To turn on Prometheus, Loki, Alloy and Grafana, set this in `.env` and start the stack again:
+
+```sh
+COMPOSE_PROFILES=observability
+```
+
+To turn them off, empty the value. Compose does not stop services that already run, so stop them once:
+
+```sh
+make observability-down
+```
+
+Their data stays in the volumes.
 
 ## Run behind a reverse proxy
 
@@ -98,7 +115,7 @@ A host that only runs the published images needs these files from the repository
 
 - `docker-compose.yaml`
 - `.env`
-- `config/docker/` (Loki, Alloy, Grafana and the Prometheus rules)
+- `config/docker/` (Loki, Alloy, Grafana and the Prometheus rules), only with observability on
 - an empty `logs/` folder
 
 Start or update the stack from that folder:
@@ -112,10 +129,10 @@ The `name:` line in `docker-compose.yaml` sets the project name, and the project
 
 ## Local development
 
-`make run` starts only the observability services from `docker-compose.yaml`, then runs the API on your host.
+`make run` runs the API on your host. With `COMPOSE_PROFILES=observability` in `.env`, it first starts the observability services from `docker-compose.yaml`.
 Prometheus then scrapes the API at `host.docker.internal:<SERVER_PORT>`, not at the `api` container.
 
-To start or stop only the observability services, use:
+To start or stop only the observability services, whatever `.env` says, use:
 
 ```sh
 make observability-up

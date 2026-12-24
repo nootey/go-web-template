@@ -11,7 +11,7 @@ It comes with a Vue client, auth with sessions, PostgreSQL, Redis, an observabil
 - Node >= 22.12 and pnpm
 - PostgreSQL
 - Redis
-- Docker (`make run` starts the observability stack with Docker Compose)
+- Docker, for the optional observability stack (`COMPOSE_PROFILES=observability` in `.env`)
 
 ### Clone the template
 
