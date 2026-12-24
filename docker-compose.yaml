@@ -88,6 +88,7 @@ services:
       - proxy
 
   prometheus:
+    profiles: ["observability"]
     image: prom/prometheus:v3.16.0
     restart: unless-stopped
     configs:
@@ -107,6 +108,7 @@ services:
       - app_network
 
   loki:
+    profiles: ["observability"]
     image: grafana/loki:3.7.11
     restart: unless-stopped
     command: ["-config.file=/etc/loki/loki.yaml"]
@@ -117,6 +119,7 @@ services:
       - app_network
 
   alloy:
+    profiles: ["observability"]
     image: grafana/alloy:v1.22.0
     restart: unless-stopped
     command:
@@ -135,6 +138,7 @@ services:
       - app_network
 
   grafana:
+    profiles: ["observability"]
     image: grafana/grafana:13.3.2
     restart: unless-stopped
     environment:
