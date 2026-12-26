@@ -20,6 +20,8 @@ type Querier interface {
 	// Ignores case. Old accounts can differ only in case, so an exact match comes first.
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id int64) (User, error)
+	// The names of the permissions the user's role has. A deleted user has none.
+	ListUserPermissions(ctx context.Context, userID int64) ([]string, error)
 	ListUsersPage(ctx context.Context, arg ListUsersPageParams) ([]User, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 }

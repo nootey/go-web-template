@@ -57,7 +57,7 @@ mkdir -p logs
 sudo chown -R 1000:1000 logs
 ```
 
-Do the same once when you upgrade from a version that ran as root, before you start the new version. Its log files belong to root, and the API does not start if it cannot write to them.
+The API does not start if it cannot write to the folder.
 Docker Desktop on macOS and Windows does not need this step.
 
 ## Run the stack
@@ -131,8 +131,6 @@ A host that only runs the published images needs these files from the repository
 - `.env`
 - `config/docker/` (Loki, Alloy, Grafana and the Prometheus rules), only with observability on
 - an empty `logs/` folder that user `1000` owns. See [Log folder](#log-folder).
-
-When you update from a version that ran as root, first change the owner of `logs/`, as in [Log folder](#log-folder).
 
 Start or update the stack from that folder:
 

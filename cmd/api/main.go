@@ -7,6 +7,7 @@ import (
 	"go-web-template/internal/apperr"
 	"go-web-template/internal/database"
 	"go-web-template/internal/domains/auth"
+	"go-web-template/internal/domains/user"
 	"go-web-template/internal/health"
 	"go-web-template/internal/mailer"
 	"go-web-template/internal/sessions"
@@ -32,6 +33,7 @@ import (
 
 type Handlers struct {
 	Auth   *auth.AuthHandler
+	User   *user.UserHandler
 	Health *health.HealthHandler
 }
 
@@ -107,21 +109,25 @@ func main() {
 	healthSvc.Add(health.NewRedisChecker(rdb))
 
 	// Initialize services
+	userService := user.NewUserService(queries)
 	authService := auth.NewAuthService(queries, tokenStore, mail, cfg)
 	// Add more services as needed
 
 	// Initialize handlers
 	responder := apperr.NewResponder(logger)
+	rbacMiddleware := mWare.NewRBACMiddleware(queries, responder)
+	userHandler := user.NewUserHandler(userService, responder)
 	authHandler := auth.NewAuthHandler(authService, authMiddleware, responder, logger)
 	healthHandler := health.NewHealthHandler(healthSvc, responder)
 	// Add more handlers as needed
 
 	h := Handlers{
 		Auth:   authHandler,
+		User:   userHandler,
 		Health: healthHandler,
 	}
 
-	r := setupRouter(cfg, &h, authMiddleware, tel, logger)
+	r := setupRouter(cfg, &h, authMiddleware, rbacMiddleware, tel, logger)
 
 	srv := &http.Server{
 		Addr:         cfg.Server.Host + ":" + cfg.Server.Port,
@@ -144,7 +150,14 @@ func main() {
 	logger.Info("shutdown complete")
 }
 
-func setupRouter(cfg *config.Config, h *Handlers, authMiddleware *mWare.AuthMiddleware, tel *telemetry.Telemetry, logger *zap.Logger) *chi.Mux {
+func setupRouter(
+	cfg *config.Config,
+	h *Handlers,
+	authMiddleware *mWare.AuthMiddleware,
+	rbacMiddleware *mWare.RBACMiddleware,
+	tel *telemetry.Telemetry,
+	logger *zap.Logger,
+) *chi.Mux {
 	r := chi.NewRouter()
 
 	// Middleware
@@ -178,6 +191,7 @@ func setupRouter(cfg *config.Config, h *Handlers, authMiddleware *mWare.AuthMidd
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.WebClientAuthentication)
 
+			r.With(rbacMiddleware.RequireAll(mWare.ReadUsersPermission)).Mount("/users", h.User.Routes())
 			// Mount more protected handlers as needed
 		})
 	})

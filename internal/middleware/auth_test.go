@@ -1,7 +1,9 @@
 package middleware_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"go-web-template/config"
 	"go-web-template/internal/apperr"
 	"go-web-template/internal/middleware"
@@ -207,4 +209,50 @@ func (suite *AuthMiddlewareTestSuite) TestClearSessionCookie() {
 	suite.Empty(c.Value)
 	suite.Equal(-1, c.MaxAge)
 	suite.True(c.HttpOnly)
+}
+
+type stubPermissions struct {
+	granted []string
+	err     error
+}
+
+func (s stubPermissions) ListUserPermissions(context.Context, int64) ([]string, error) {
+	return s.granted, s.err
+}
+
+func (suite *AuthMiddlewareTestSuite) TestRequireAll() {
+	id, _, err := suite.middleware.CreateLoginSession(suite.T().Context(), 42, false)
+	suite.Require().NoError(err)
+
+	cases := []struct {
+		label    string
+		signedIn bool
+		store    stubPermissions
+		status   int
+	}{
+		{"has the permission", true, stubPermissions{granted: []string{"users:read"}}, http.StatusOK},
+		{"root passes every check", true, stubPermissions{granted: []string{"system:superadmin"}}, http.StatusOK},
+		{"has another permission", true, stubPermissions{granted: []string{"data:read"}}, http.StatusForbidden},
+		{"has no permissions", true, stubPermissions{}, http.StatusForbidden},
+		{"store fails", true, stubPermissions{err: errors.New("db is down")}, http.StatusInternalServerError},
+		{"not signed in", false, stubPermissions{granted: []string{"users:read"}}, http.StatusUnauthorized},
+	}
+	for _, tc := range cases {
+		rbac := middleware.NewRBACMiddleware(tc.store, apperr.NewResponder(zap.NewNop()))
+		reached := false
+		guarded := rbac.RequireAll(middleware.ReadUsersPermission)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			reached = true
+		}))
+
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		if tc.signedIn {
+			req.AddCookie(&http.Cookie{Name: sessions.CookieName, Value: id})
+			guarded = suite.middleware.WebClientAuthentication(guarded)
+		}
+		rec := httptest.NewRecorder()
+		guarded.ServeHTTP(rec, req)
+
+		suite.Equal(tc.status, rec.Code, tc.label)
+		suite.Equal(tc.status == http.StatusOK, reached, tc.label)
+	}
 }

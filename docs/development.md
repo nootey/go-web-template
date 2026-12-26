@@ -16,7 +16,6 @@ Queries live in `internal/queries/`. Run `make sqlc` after you change them.
 
 Each resource is a domain in `internal/domains/<name>/`, with a `handler.go`, `service.go` and `models.go`.
 `internal/domains/user` is the smallest example.
-Its routes are not mounted, because any signed-in user could list all users. Add a permission check before you mount them.
 
 1. Add a migration with `make migrate-create NAME=create_posts_table`, and write the table in it.
 2. Add the queries to `internal/queries/post.sql`, then run `make sqlc`:
@@ -58,6 +57,13 @@ Its routes are not mounted, because any signed-in user could list all users. Add
 
     ```go
     r.Mount("/posts", h.Post.Routes())
+    ```
+
+    To limit the routes to some roles, add a permission check, as `/users` does. The roles and permissions are in
+    `internal/store/seeders/role_seeder.go`:
+
+    ```go
+    r.With(rbacMiddleware.RequireAll(mWare.ReadUsersPermission)).Mount("/users", h.User.Routes())
     ```
 
 6. Add the interface to `.mockery.yaml` and run `make mock`, so the handler tests can use a mock service.
