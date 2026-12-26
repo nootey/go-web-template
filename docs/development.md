@@ -7,7 +7,7 @@ make migrate-up                          # run all migrations
 make migrate-down                        # roll back the last migration
 make migrate-create NAME=create_x_table  # add a new migration
 make migrate-fresh                       # drop, migrate and seed
-make seed                                # core data: roles, permissions, root user
+make seed                                # core data: roles, permissions, root user (needs SEED_ROOT_PASSWORD)
 ```
 
 Queries live in `internal/queries/`. Run `make sqlc` after you change them.
@@ -57,6 +57,13 @@ Each resource is a domain in `internal/domains/<name>/`, with a `handler.go`, `s
 
     ```go
     r.Mount("/posts", h.Post.Routes())
+    ```
+
+    To limit the routes to some roles, add a permission check, as `/users` does. The roles and permissions are in
+    `internal/store/seeders/role_seeder.go`:
+
+    ```go
+    r.With(rbacMiddleware.RequireAll(mWare.ReadUsersPermission)).Mount("/users", h.User.Routes())
     ```
 
 6. Add the interface to `.mockery.yaml` and run `make mock`, so the handler tests can use a mock service.

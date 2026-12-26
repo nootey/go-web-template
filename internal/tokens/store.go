@@ -51,6 +51,10 @@ func (s *Store) Create(ctx context.Context, purpose string, userID int64, ttl ti
 		"created_at": time.Now().Unix(),
 	})
 	pipe.Expire(ctx, key(purpose, id), ttl)
+	// Index by user so using one token can cancel the others.
+	pipe.SAdd(ctx, userKey(purpose, userID), id)
+	pipe.ExpireNX(ctx, userKey(purpose, userID), ttl)
+	pipe.ExpireGT(ctx, userKey(purpose, userID), ttl)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return "", fmt.Errorf("failed to store token: %w", err)
 	}
@@ -59,6 +63,7 @@ func (s *Store) Create(ctx context.Context, purpose string, userID int64, ttl ti
 }
 
 // Consume deletes the token after reading it, so each token works exactly once.
+// It also deletes the user's other tokens with the same purpose.
 func (s *Store) Consume(ctx context.Context, purpose, id string) (int64, error) {
 	val, err := s.rdb.HGet(ctx, key(purpose, id), "user_id").Result()
 	if errors.Is(err, redis.Nil) {
@@ -68,13 +73,25 @@ func (s *Store) Consume(ctx context.Context, purpose, id string) (int64, error) 
 		return 0, fmt.Errorf("failed to read token: %w", err)
 	}
 
-	if err := s.rdb.Del(ctx, key(purpose, id)).Err(); err != nil {
-		return 0, fmt.Errorf("failed to delete token: %w", err)
-	}
-
 	userID, err := strconv.ParseInt(val, 10, 64)
 	if err != nil {
 		return 0, fmt.Errorf("failed to parse token user id: %w", err)
+	}
+
+	ids, err := s.rdb.SMembers(ctx, userKey(purpose, userID)).Result()
+	if err != nil {
+		return 0, fmt.Errorf("failed to read user tokens: %w", err)
+	}
+
+	pipe := s.rdb.TxPipeline()
+	pipe.Del(ctx, key(purpose, id))
+	for _, other := range ids {
+		pipe.Del(ctx, key(purpose, other))
+		// Not a Del of the index, which would lose a token created since the read.
+		pipe.SRem(ctx, userKey(purpose, userID), other)
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return 0, fmt.Errorf("failed to delete tokens: %w", err)
 	}
 
 	return userID, nil
@@ -82,4 +99,8 @@ func (s *Store) Consume(ctx context.Context, purpose, id string) (int64, error) 
 
 func key(purpose, id string) string {
 	return "token:" + purpose + ":" + id
+}
+
+func userKey(purpose string, userID int64) string {
+	return "user:tokens:" + purpose + ":" + strconv.FormatInt(userID, 10)
 }

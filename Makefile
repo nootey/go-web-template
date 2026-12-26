@@ -40,7 +40,7 @@ seed-full:
 COMPOSE = docker compose $(if $(build),-f ./docker-compose.yaml -f ./docker-compose.build.yaml)
 FETCH = $(if $(build),--build,--pull always)
 
-# make run starts only these when .env turns them on, and Prometheus scrapes the API on your host
+# make run starts only these when .env turns them on, and Prometheus and Alloy read the API on your host
 OBSERVABILITY := prometheus loki alloy grafana
 SERVER_PORT_ENV := $(shell sed -n 's/^SERVER_PORT=\([0-9]*\).*/\1/p' .env 2>/dev/null)
 
@@ -55,7 +55,7 @@ docker-restart:
 	docker compose restart
 
 observability-up:
-	PROMETHEUS_TARGET=host.docker.internal:$(or $(SERVER_PORT_ENV),8080) docker compose up -d $(OBSERVABILITY)
+	LOGS_SOURCE=./logs PROMETHEUS_TARGET=host.docker.internal:$(or $(SERVER_PORT_ENV),8080) docker compose up -d $(OBSERVABILITY)
 
 observability-down:
 	docker compose down $(OBSERVABILITY)

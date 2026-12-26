@@ -115,6 +115,7 @@ func main() {
 
 	// Initialize handlers
 	responder := apperr.NewResponder(logger)
+	rbacMiddleware := mWare.NewRBACMiddleware(queries, responder)
 	userHandler := user.NewUserHandler(userService, responder)
 	authHandler := auth.NewAuthHandler(authService, authMiddleware, responder, logger)
 	healthHandler := health.NewHealthHandler(healthSvc, responder)
@@ -126,7 +127,7 @@ func main() {
 		Health: healthHandler,
 	}
 
-	r := setupRouter(cfg, &h, authMiddleware, tel, logger)
+	r := setupRouter(cfg, &h, authMiddleware, rbacMiddleware, tel, logger)
 
 	srv := &http.Server{
 		Addr:         cfg.Server.Host + ":" + cfg.Server.Port,
@@ -149,7 +150,14 @@ func main() {
 	logger.Info("shutdown complete")
 }
 
-func setupRouter(cfg *config.Config, h *Handlers, authMiddleware *mWare.AuthMiddleware, tel *telemetry.Telemetry, logger *zap.Logger) *chi.Mux {
+func setupRouter(
+	cfg *config.Config,
+	h *Handlers,
+	authMiddleware *mWare.AuthMiddleware,
+	rbacMiddleware *mWare.RBACMiddleware,
+	tel *telemetry.Telemetry,
+	logger *zap.Logger,
+) *chi.Mux {
 	r := chi.NewRouter()
 
 	// Middleware
@@ -183,7 +191,7 @@ func setupRouter(cfg *config.Config, h *Handlers, authMiddleware *mWare.AuthMidd
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.WebClientAuthentication)
 
-			r.Mount("/users", h.User.Routes())
+			r.With(rbacMiddleware.RequireAll(mWare.ReadUsersPermission)).Mount("/users", h.User.Routes())
 			// Mount more protected handlers as needed
 		})
 	})

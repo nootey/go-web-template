@@ -77,6 +77,29 @@ func (suite *StoreTestSuite) TestCreateSetsTTL() {
 	}
 }
 
+func (suite *StoreTestSuite) TestCreateNeverShortensUserIndex() {
+	remembered, err := suite.store.Create(suite.ctx, 42, true)
+	suite.Require().NoError(err)
+	_, err = suite.store.Create(suite.ctx, 42, false)
+	suite.Require().NoError(err)
+	suite.Equal(720*time.Hour, suite.mr.TTL("user:sessions:42"))
+
+	suite.mr.FastForward(25 * time.Hour)
+	suite.Require().NoError(suite.store.DeleteAllForUser(suite.ctx, 42))
+
+	_, err = suite.store.Validate(suite.ctx, remembered)
+	suite.ErrorIs(err, sessions.ErrNotFound)
+}
+
+func (suite *StoreTestSuite) TestCreateExtendsUserIndex() {
+	_, err := suite.store.Create(suite.ctx, 42, false)
+	suite.Require().NoError(err)
+	_, err = suite.store.Create(suite.ctx, 42, true)
+	suite.Require().NoError(err)
+
+	suite.Equal(720*time.Hour, suite.mr.TTL("user:sessions:42"))
+}
+
 func (suite *StoreTestSuite) TestValidateUnknownSession() {
 	_, err := suite.store.Validate(suite.ctx, "does-not-exist")
 	suite.ErrorIs(err, sessions.ErrNotFound)

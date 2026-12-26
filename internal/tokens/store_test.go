@@ -70,6 +70,31 @@ func (suite *StoreTestSuite) TestConsumeIsSingleUse() {
 	suite.ErrorIs(err, tokens.ErrNotFound)
 }
 
+func (suite *StoreTestSuite) TestConsumeCancelsOtherTokensOfUser() {
+	older, err := suite.store.Create(suite.ctx, tokens.PurposeReset, 42, time.Hour)
+	suite.Require().NoError(err)
+	used, err := suite.store.Create(suite.ctx, tokens.PurposeReset, 42, time.Hour)
+	suite.Require().NoError(err)
+	newer, err := suite.store.Create(suite.ctx, tokens.PurposeReset, 42, time.Hour)
+	suite.Require().NoError(err)
+	otherPurpose, err := suite.store.Create(suite.ctx, tokens.PurposeConfirm, 42, time.Hour)
+	suite.Require().NoError(err)
+	otherUser, err := suite.store.Create(suite.ctx, tokens.PurposeReset, 99, time.Hour)
+	suite.Require().NoError(err)
+
+	_, err = suite.store.Consume(suite.ctx, tokens.PurposeReset, used)
+	suite.Require().NoError(err)
+
+	for _, id := range []string{older, newer} {
+		_, err = suite.store.Consume(suite.ctx, tokens.PurposeReset, id)
+		suite.Require().ErrorIs(err, tokens.ErrNotFound)
+	}
+	_, err = suite.store.Consume(suite.ctx, tokens.PurposeConfirm, otherPurpose)
+	suite.Require().NoError(err)
+	_, err = suite.store.Consume(suite.ctx, tokens.PurposeReset, otherUser)
+	suite.NoError(err)
+}
+
 func (suite *StoreTestSuite) TestConsumeWrongPurpose() {
 	id, err := suite.store.Create(suite.ctx, tokens.PurposeConfirm, 42, time.Hour)
 	suite.Require().NoError(err)

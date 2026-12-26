@@ -77,9 +77,12 @@ func (q *Queries) GetDefaultRole(ctx context.Context) (Role, error) {
 
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, email, password, display_name, email_confirmed, role_id, created_at, updated_at, deleted_at FROM users
-WHERE email = $1 AND deleted_at IS NULL
+WHERE LOWER(email) = LOWER($1::text) AND deleted_at IS NULL
+ORDER BY (email = $1::text) DESC, id
+    LIMIT 1
 `
 
+// Ignores case. Old accounts can differ only in case, so an exact match comes first.
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
 	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
 	var i User

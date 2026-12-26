@@ -51,7 +51,9 @@ func (s *Store) Create(ctx context.Context, userID int64, rememberMe bool) (stri
 	pipe.Expire(ctx, key(id), ttl)
 	// Index by user so all of a user's sessions can be revoked at once.
 	pipe.SAdd(ctx, userKey(userID), id)
-	pipe.Expire(ctx, userKey(userID), ttl)
+	// A shorter login must not shorten the index, or it expires before an older session.
+	pipe.ExpireNX(ctx, userKey(userID), ttl)
+	pipe.ExpireGT(ctx, userKey(userID), ttl)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return "", fmt.Errorf("failed to store session: %w", err)
 	}

@@ -11,6 +11,7 @@ import (
 	"go-web-template/internal/domains/user"
 	"go-web-template/tests/integration"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -79,6 +80,36 @@ func (s *UserServiceTestSuite) TestListUsers_BadCursor() {
 		s.Equal(http.StatusBadRequest, status, tc.label)
 		s.Equal("invalid cursor", msg, tc.label)
 	}
+}
+
+// Only the admin roles may open the users API.
+func (s *UserServiceTestSuite) TestListUserPermissions() {
+	u := s.seedUser("test1@example.com", "Test User 1")
+
+	cases := []struct {
+		role    string
+		want    string
+		granted bool
+	}{
+		{"user", "users:read", false},
+		{"admin", "users:read", true},
+		{"super-admin", "system:superadmin", true},
+	}
+	for _, tc := range cases {
+		_, err := s.TC.DB.ExecContext(context.Background(),
+			`UPDATE users SET role_id = (SELECT id FROM roles WHERE name = $1) WHERE id = $2`, tc.role, u.ID)
+		s.Require().NoError(err)
+
+		got, err := s.TC.Queries.ListUserPermissions(context.Background(), u.ID)
+		s.Require().NoError(err)
+		s.Equal(tc.granted, slices.Contains(got, tc.want), tc.role)
+	}
+
+	_, err := s.TC.DB.ExecContext(context.Background(), `UPDATE users SET deleted_at = NOW() WHERE id = $1`, u.ID)
+	s.Require().NoError(err)
+	got, err := s.TC.Queries.ListUserPermissions(context.Background(), u.ID)
+	s.Require().NoError(err)
+	s.Empty(got)
 }
 
 func (s *UserServiceTestSuite) seedUser(email, displayName string) database.User {

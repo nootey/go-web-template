@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"go-web-template/config"
 	"go-web-template/pkg/logging"
 	"os"
@@ -27,16 +26,7 @@ func main() {
 	}(logger)
 	logger = logger.Named("migrate")
 
-	dbURL := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		cfg.Database.Host,
-		cfg.Database.Port,
-		cfg.Database.User,
-		cfg.Database.Password,
-		cfg.Database.DBName,
-	)
-
-	db, err := sql.Open("postgres", dbURL)
+	db, err := sql.Open("postgres", cfg.Database.DSN())
 	if err != nil {
 		logger.Fatal("failed to open database", zap.Error(err))
 	}
