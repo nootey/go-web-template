@@ -7,8 +7,11 @@ ORDER BY created_at DESC, id DESC
     LIMIT sqlc.arg('limit');
 
 -- name: GetUserByEmail :one
+-- Ignores case. Old accounts can differ only in case, so an exact match comes first.
 SELECT * FROM users
-WHERE email = $1 AND deleted_at IS NULL;
+WHERE LOWER(email) = LOWER(sqlc.arg('email')::text) AND deleted_at IS NULL
+ORDER BY (email = sqlc.arg('email')::text) DESC, id
+    LIMIT 1;
 
 -- name: CreateUser :one
 INSERT INTO users (email, password, display_name, role_id)

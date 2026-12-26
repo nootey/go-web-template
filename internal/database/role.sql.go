@@ -110,3 +110,37 @@ func (q *Queries) GetRoleByName(ctx context.Context, name string) (Role, error) 
 	)
 	return i, err
 }
+
+const listUserPermissions = `-- name: ListUserPermissions :many
+SELECT p.name
+FROM users u
+JOIN role_permissions rp ON rp.role_id = u.role_id
+JOIN permissions p ON p.id = rp.permission_id
+WHERE u.id = $1
+  AND u.deleted_at IS NULL
+ORDER BY p.name
+`
+
+// The names of the permissions the user's role has. A deleted user has none.
+func (q *Queries) ListUserPermissions(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUserPermissions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

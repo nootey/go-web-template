@@ -34,7 +34,7 @@ func seedCore(ctx context.Context, q *database.Queries, logger *zap.Logger, cfg 
 			return err
 		}
 	} else {
-		logger.Info("skipping root user seed - credentials not provided")
+		logger.Warn("skipping root user seed - set SEED_ROOT_USER and SEED_ROOT_PASSWORD to create it")
 	}
 
 	return nil
