@@ -7,7 +7,7 @@ make migrate-up                          # run all migrations
 make migrate-down                        # roll back the last migration
 make migrate-create NAME=create_x_table  # add a new migration
 make migrate-fresh                       # drop, migrate and seed
-make seed                                # core data: roles, permissions, root user
+make seed                                # core data: roles, permissions, root user (needs SEED_ROOT_PASSWORD)
 ```
 
 Queries live in `internal/queries/`. Run `make sqlc` after you change them.
@@ -16,6 +16,7 @@ Queries live in `internal/queries/`. Run `make sqlc` after you change them.
 
 Each resource is a domain in `internal/domains/<name>/`, with a `handler.go`, `service.go` and `models.go`.
 `internal/domains/user` is the smallest example.
+Its routes are not mounted, because any signed-in user could list all users. Add a permission check before you mount them.
 
 1. Add a migration with `make migrate-create NAME=create_posts_table`, and write the table in it.
 2. Add the queries to `internal/queries/post.sql`, then run `make sqlc`:

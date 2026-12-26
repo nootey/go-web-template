@@ -41,6 +41,20 @@ type DatabaseConfig struct {
 	DBName   string `mapstructure:"name" validate:"required"`
 }
 
+var dsnEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
+// DSN quotes each value, so a space, quote or backslash in a password stays part of it.
+func (c DatabaseConfig) DSN() string {
+	return fmt.Sprintf(
+		"host='%s' port='%s' user='%s' password='%s' dbname='%s' sslmode=disable",
+		dsnEscaper.Replace(c.Host),
+		dsnEscaper.Replace(c.Port),
+		dsnEscaper.Replace(c.User),
+		dsnEscaper.Replace(c.Password),
+		dsnEscaper.Replace(c.DBName),
+	)
+}
+
 type AppConfig struct {
 	Environment  string `mapstructure:"environment" validate:"required,oneof=local development production"`
 	LogLevel     string `mapstructure:"log_level" validate:"required,oneof=debug info warn error fatal"`
@@ -111,7 +125,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("web_client.port", "5173")
 
 	v.SetDefault("seed.root_user", "root@local.host")
-	v.SetDefault("seed.root_password", "password")
+	v.SetDefault("seed.root_password", "")
 
 	v.SetDefault("redis.host", "localhost")
 	v.SetDefault("redis.port", 6379)
@@ -163,6 +177,9 @@ func (c *Config) validate() error {
 	// Cross-field rules that the tags cannot express live here.
 	if c.App.Environment == "production" && c.Redis.Password == "" {
 		return errors.New("redis password is required when app.environment is production")
+	}
+	if c.App.Environment == "production" && c.Seed.RootPassword == "password" {
+		return errors.New("seed root password must not be \"password\" when app.environment is production")
 	}
 	return nil
 }
