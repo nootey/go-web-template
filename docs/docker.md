@@ -47,19 +47,6 @@ To build from source instead, add `build=1`, for example `make docker-up build=1
 The `migrate` service runs `migrate up` before the API starts.
 Each start applies new migrations, so the first start also creates the schema.
 
-## Log folder
-
-The API runs as a user with the fixed id `1000`, not as root. It writes its log to the `logs/` folder on the host, so that user must own the folder.
-On a Linux host, run this in the folder of `docker-compose.yaml` before the first start:
-
-```sh
-mkdir -p logs
-sudo chown -R 1000:1000 logs
-```
-
-The API does not start if it cannot write to the folder.
-Docker Desktop on macOS and Windows does not need this step.
-
 ## Run the stack
 
 `docker-compose.yaml` holds the app and the observability stack (Prometheus, Loki, Alloy and Grafana).
@@ -69,7 +56,6 @@ The observability stack is off by default. To start the services, use:
 make docker-up
 ```
 
-Before the first start, do the step in [Log folder](#log-folder).
 For the first time setup, set `SEED_ROOT_PASSWORD` in `.env`, then seed the root user after the first start:
 
 ```sh
@@ -130,7 +116,6 @@ A host that only runs the published images needs these files from the repository
 - `docker-compose.yaml`
 - `.env`
 - `config/docker/` (Loki, Alloy, Grafana and the Prometheus rules), only with observability on
-- an empty `logs/` folder that user `1000` owns. See [Log folder](#log-folder).
 
 Start or update the stack from that folder:
 
