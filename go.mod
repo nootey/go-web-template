@@ -1,6 +1,6 @@
 module go-web-template
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/alicebob/miniredis/v2 v2.40.0
