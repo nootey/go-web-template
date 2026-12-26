@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"go-web-template/config"
 	"go-web-template/internal/apperr"
 	"go-web-template/internal/database"
@@ -11,15 +12,24 @@ import (
 	"go-web-template/internal/mailer"
 	"go-web-template/internal/tokens"
 	"go-web-template/internal/utils"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
+)
+
+const (
+	maxDisplayNameLength = 255
+	// bcrypt rejects a password with more bytes.
+	maxPasswordBytes = 72
 )
 
 var (
 	ErrEmailNotConfirmed  = apperr.New(apperr.KindForbidden, "please confirm your email address before logging in")
 	errInvalidCredentials = apperr.New(apperr.KindUnauthorized, "invalid credentials")
 	errSignupOff          = apperr.New(apperr.KindForbidden, "sign up is turned off")
+	errEmailTaken         = apperr.New(apperr.KindConflict, "an account with this email already exists")
 )
 
 type AuthServiceInterface interface {
@@ -58,7 +68,7 @@ func NewAuthService(
 }
 
 func (s *AuthService) ValidateCredentials(ctx context.Context, email, password string) (*user.User, error) {
-	dbUser, err := s.queries.GetUserByEmail(ctx, email)
+	dbUser, err := s.queries.GetUserByEmail(ctx, strings.TrimSpace(email))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errInvalidCredentials
@@ -93,7 +103,7 @@ func (s *AuthService) CreateUser(ctx context.Context, displayName, email, passwo
 
 	defaultRole, err := s.queries.GetDefaultRole(ctx)
 	if err != nil {
-		return nil, errors.New("failed to create user")
+		return nil, fmt.Errorf("failed to get the default role: %w", err)
 	}
 
 	dbUser, err := s.queries.CreateUser(ctx, database.CreateUserParams{
@@ -102,6 +112,9 @@ func (s *AuthService) CreateUser(ctx context.Context, displayName, email, passwo
 		DisplayName: displayName,
 		RoleID:      defaultRole.ID,
 	})
+	if utils.IsUniqueViolation(err) {
+		return nil, errEmailTaken
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +157,24 @@ func (s *AuthService) Register(ctx context.Context, displayName, email, password
 		return errSignupOff
 	}
 
+	displayName, err := validateDisplayName(displayName)
+	if err != nil {
+		return err
+	}
+	email, err = utils.ParseEmail(email)
+	if err != nil {
+		return err
+	}
 	if err := validatePasswordStrength(password); err != nil {
+		return err
+	}
+
+	// The unique constraint does not catch an old account with capitals in the email.
+	_, err = s.queries.GetUserByEmail(ctx, email)
+	if err == nil {
+		return errEmailTaken
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 
@@ -168,7 +198,7 @@ func (s *AuthService) ConfirmEmail(ctx context.Context, tokenID string) error {
 }
 
 func (s *AuthService) ResendConfirmation(ctx context.Context, email string) error {
-	dbUser, err := s.queries.GetUserByEmail(ctx, email)
+	dbUser, err := s.queries.GetUserByEmail(ctx, strings.TrimSpace(email))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -182,7 +212,7 @@ func (s *AuthService) ResendConfirmation(ctx context.Context, email string) erro
 }
 
 func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) error {
-	dbUser, err := s.queries.GetUserByEmail(ctx, email)
+	dbUser, err := s.queries.GetUserByEmail(ctx, strings.TrimSpace(email))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -242,9 +272,23 @@ func (s *AuthService) issueConfirmation(ctx context.Context, userID int64, email
 	return s.mailer.SendConfirmationEmail(email, displayName, link)
 }
 
+func validateDisplayName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", apperr.New(apperr.KindValidation, "the display name is required")
+	}
+	if utf8.RuneCountInString(name) > maxDisplayNameLength {
+		return "", apperr.New(apperr.KindValidation, fmt.Sprintf("the display name must have at most %d characters", maxDisplayNameLength))
+	}
+	return name, nil
+}
+
 func validatePasswordStrength(pw string) error {
 	if len(pw) < 8 {
 		return apperr.New(apperr.KindValidation, "password must be at least 8 characters")
+	}
+	if len(pw) > maxPasswordBytes {
+		return apperr.New(apperr.KindValidation, fmt.Sprintf("password must be at most %d bytes", maxPasswordBytes))
 	}
 	return nil
 }

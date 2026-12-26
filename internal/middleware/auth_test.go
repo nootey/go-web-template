@@ -3,6 +3,7 @@ package middleware_test
 import (
 	"encoding/json"
 	"go-web-template/config"
+	"go-web-template/internal/apperr"
 	"go-web-template/internal/middleware"
 	"go-web-template/internal/sessions"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 type AuthMiddlewareTestSuite struct {
@@ -21,6 +23,7 @@ type AuthMiddlewareTestSuite struct {
 	mr         *miniredis.Miniredis
 	store      *sessions.Store
 	middleware *middleware.AuthMiddleware
+	logs       *observer.ObservedLogs
 }
 
 func TestAuthMiddlewareTestSuite(t *testing.T) {
@@ -37,8 +40,9 @@ func (suite *AuthMiddlewareTestSuite) SetupTest() {
 	rdb := redis.NewClient(&redis.Options{Addr: suite.mr.Addr()})
 	suite.store = sessions.NewStore(rdb, cfg.Session)
 
-	logger, _ := zap.NewDevelopment()
-	suite.middleware = middleware.NewAuthMiddleware(suite.store, cfg, logger)
+	core, logs := observer.New(zap.ErrorLevel)
+	suite.logs = logs
+	suite.middleware = middleware.NewAuthMiddleware(suite.store, cfg, zap.New(core))
 }
 
 // protectedHandler records the user ID the middleware put in the request context.
@@ -54,10 +58,9 @@ func (suite *AuthMiddlewareTestSuite) protectedHandler(gotUserID *int64) http.Ha
 func (suite *AuthMiddlewareTestSuite) assertUnauthorized(rec *httptest.ResponseRecorder) {
 	suite.Equal(http.StatusUnauthorized, rec.Code)
 
-	var body map[string]string
+	var body apperr.ErrorResponse
 	suite.Require().NoError(json.NewDecoder(rec.Body).Decode(&body))
-	suite.Equal("Unauthorized", body["title"])
-	suite.Equal("unauthenticated", body["message"])
+	suite.Equal(apperr.ErrorResponse{Title: "Unauthorized", Message: "unauthenticated"}, body)
 }
 
 func (suite *AuthMiddlewareTestSuite) TestValidSession() {
@@ -106,6 +109,26 @@ func (suite *AuthMiddlewareTestSuite) TestUnknownSession() {
 	suite.protectedHandler(&gotUserID).ServeHTTP(rec, req)
 
 	suite.assertUnauthorized(rec)
+}
+
+func (suite *AuthMiddlewareTestSuite) TestRedisErrorIsNotUnauthorized() {
+	suite.mr.SetError("redis is down")
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(&http.Cookie{Name: sessions.CookieName, Value: "some-session"})
+	rec := httptest.NewRecorder()
+
+	var gotUserID int64
+	suite.protectedHandler(&gotUserID).ServeHTTP(rec, req)
+
+	suite.Equal(http.StatusInternalServerError, rec.Code)
+	var body apperr.ErrorResponse
+	suite.Require().NoError(json.NewDecoder(rec.Body).Decode(&body))
+	suite.Equal("something went wrong", body.Message)
+	suite.Zero(gotUserID)
+
+	suite.Require().Equal(1, suite.logs.Len())
+	suite.Contains(suite.logs.All()[0].ContextMap()["error"], "redis is down")
 }
 
 func (suite *AuthMiddlewareTestSuite) TestExpiredSession() {

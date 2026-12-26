@@ -6,6 +6,7 @@ import (
 	"errors"
 	"go-web-template/config"
 	"go-web-template/internal/database"
+	"go-web-template/internal/utils"
 
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
@@ -14,8 +15,10 @@ import (
 func SeedRootUser(ctx context.Context, q *database.Queries, logger *zap.Logger, cfg *config.Config) error {
 	logger.Info("seeding root user")
 
+	email := utils.NormalizeEmail(cfg.Seed.RootUser)
+
 	// Check if root user already exists
-	_, err := q.GetUserByEmail(ctx, cfg.Seed.RootUser)
+	_, err := q.GetUserByEmail(ctx, email)
 	if err == nil {
 		logger.Info("root user already exists, skipping")
 		return nil
@@ -38,7 +41,7 @@ func SeedRootUser(ctx context.Context, q *database.Queries, logger *zap.Logger, 
 	}
 
 	user, err := q.CreateUser(ctx, database.CreateUserParams{
-		Email:       cfg.Seed.RootUser,
+		Email:       email,
 		Password:    string(hashedPassword),
 		DisplayName: "Root Administrator",
 		RoleID:      adminRole.ID,
