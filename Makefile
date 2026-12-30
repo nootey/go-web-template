@@ -24,8 +24,7 @@ migrate-reset:
 	go run cmd/migrate/main.go reset
 
 migrate-fresh:
-	go run cmd/migrate/main.go reset
-	go run cmd/migrate/main.go up
+	go run cmd/migrate/main.go fresh
 	go run cmd/seed/main.go $(or $(SEED),core)
 
 # Seeding
