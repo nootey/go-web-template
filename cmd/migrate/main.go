@@ -50,7 +50,7 @@ func main() {
 
 	args := os.Args[1:]
 	if len(args) == 0 {
-		logger.Fatal("migration command required: up, down, status, create or reset")
+		logger.Fatal("migration command required: up, down, status, create, reset or fresh")
 	}
 
 	command := args[0]
@@ -88,6 +88,19 @@ func main() {
 			logger.Fatal("migration reset failed:", zap.Error(err))
 		}
 		logger.Info("all migrations rolled back")
+
+	case "fresh":
+		if cfg.App.Environment == "production" {
+			logger.Fatal("migration fresh deletes all data, so it does not run in production")
+		}
+		// Down steps can be out of date with the database, so drop everything instead.
+		if _, err := db.ExecContext(context.Background(), "DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
+			logger.Fatal("failed to drop the schema:", zap.Error(err))
+		}
+		if err := goose.Up(db, "migrations"); err != nil {
+			logger.Fatal("migration up failed:", zap.Error(err))
+		}
+		logger.Info("database dropped and migrated")
 
 	default:
 		logger.Fatal("migration command not recognized", zap.String("command", command))

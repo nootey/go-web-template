@@ -6,7 +6,7 @@
 make migrate-up                          # run all migrations
 make migrate-down                        # roll back the last migration
 make migrate-create NAME=create_x_table  # add a new migration
-make migrate-fresh                       # drop, migrate and seed
+make migrate-fresh                       # drop all data, migrate and seed (not in production)
 make seed                                # core data: roles, permissions, root user (needs SEED_ROOT_PASSWORD)
 ```
 
